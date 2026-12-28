@@ -1,3 +1,4 @@
+
 name: Build WACloudManager APK
 
 on:
@@ -6,9 +7,6 @@ on:
     paths:
       - 'WACloudManagerAndroid-Project.zip'
       - '.github/workflows/build-apk.yml'
-
-permissions:
-  contents: read
 
 jobs:
   build:
@@ -25,24 +23,37 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-          packages: platform-tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Extract project
         run: |
+          mkdir -p extracted
           unzip -o WACloudManagerAndroid-Project.zip -d extracted
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
       - name: Build APK
-        working-directory: extracted/WACloudManagerAndroid
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle tidak ditemukan"
+            exit 1
+          fi
+          cd "$(dirname "$SETTINGS")"
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: WACloudManager-APK
-          path: extracted/WACloudManagerAndroid/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
